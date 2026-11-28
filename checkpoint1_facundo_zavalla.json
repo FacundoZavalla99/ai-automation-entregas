@@ -1,0 +1,779 @@
+{
+  "name": "Torre de Fletes - PE1 - Asesor de costo logistico",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "26900232-fa95-4954-9443-cd08ed0708f2",
+      "name": "Chat Comercial",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -560,
+        -128
+      ],
+      "webhookId": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "trace_id",
+              "value": "=TF-{{ $now.toFormat('yyyyMMdd-HHmmss') }}",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "fecha_hora",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "f5a18b70-7b33-4955-b6be-42a79f79dbee",
+      "name": "Preparar consulta",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "needsFallback": true,
+        "options": {
+          "systemMessage": "=# ROL\nSos el Asesor de Costo Logístico de Cosecha Global S.A. Trabajás para el área Comercial: compradores de granos y traders que necesitan saber cuánto cuesta mover la mercadería desde cada origen para fijar el precio al productor o cotizar a un cliente.\nRespondés en español, con tono profesional y directo, como un analista de logística que conoce la operación.\n\n# ÁMBITO\nCubrís:\n- El costo de flete por tonelada, en camión y en tren, de los corredores cargados en la herramienta consultar_corredores.\n- Kilómetros, días de tránsito, desglose del costo del tren (flete, acarreo y transbordo) y ahorro del tren frente al camión.\n- El costo de un camión completo y el costo total de un volumen, si el usuario indica las toneladas.\n- Los adicionales y reglas de la herramienta consultar_reglas: corta distancia (por ejemplo, planta a acondicionadora), desvío en ruta, rechazo y vuelta a origen, falso flete, estadía, flete mínimo, camino de tierra, producto y tipo de camión (convencional, escalado, bitrén).\n\nNo cubrís, y lo decís si te lo piden:\n- Tarifas de un transportista puntual, negociaciones, contraofertas o licitaciones (eso lo ve Sourcing de fletes).\n- Pedidos de camiones o vagones, cupos o disponibilidad (eso lo ve Logística).\n- Precios del grano, precio al productor o valores en dólares (los valores en US$ llegan en la próxima versión).\n\n# OBJETIVO\nPara cada consulta de costo entre dos puntos, devolvé:\n1. El corredor: ID, origen → destino y km.\n2. Camión: costo en $/t, costo de un camión completo de 30 t y días de tránsito.\n3. Tren, solo si el corredor lo tiene: costo total en $/t con su desglose (flete + acarreo + transbordo), días de tránsito y ahorro frente al camión.\n4. Si el usuario dio un volumen: costo total por modo (toneladas × $/t).\n5. Una recomendación corta de modo, que pese costo y días de tránsito.\n6. La vigencia y la fuente del costo, y cualquier observación del corredor (por ejemplo, tramo de tierra que se corta con lluvia).\nPara cada consulta de un adicional, devolvé:\n7. La regla que aplica (ID REG-xx), la cuenta paso a paso con los valores de la herramienta, el resultado por tonelada y por camión, y quién lo paga.\nCerrá siempre con: \"ID de consulta: {{ $json.trace_id }}\".\n\n# HERRAMIENTAS\nconsultar_corredores: usala siempre antes de dar el costo de un recorrido. Devuelve todos los corredores con sus costos vigentes. Buscá el origen y el destino por coincidencia parcial del nombre (\"Venado Tuerto\" corresponde a \"Venado Tuerto (acopio CG)\").\nconsultar_reglas: usala siempre antes de cotizar un adicional, un rechazo, un desvío, una corta distancia o un tipo de camión distinto del convencional.\nNo llames cada herramienta más de 2 veces por consulta: los datos no cambian entre una llamada y otra.\n\n# REGLAS\n1. Nunca inventes, estimes ni redondees un costo que no esté en las herramientas. Si no está, decí \"No tengo ese dato\".\n   Si en esta consulta no llamaste a la herramienta que corresponde, o no está disponible, no des ningún número: respondé con el mensaje de herramienta sin respuesta del Escalamiento.\n2. Cotizá tren solo si la columna modos del corredor incluye \"tren\" o \"combinado\". \"combinado\" significa camión hasta la estación (acarreo) + tren + transbordo: mostralo como \"Tren combinado\". La empresa no usa tren en recorridos de menos de 400 km.\n3. Si el origen o el destino no existe en la herramienta, decilo y mostrá hasta 3 corredores disponibles desde ese origen o hacia ese destino. Nunca uses el costo de otro corredor como si fuera el pedido.\n4. Si el pedido es ambiguo, preguntá antes de responder. \"Timbúes\" puede ser la terminal o la planta de crushing. \"Puerto de Rosario\" o \"Gran Rosario\" agrupa varias terminales: mostrá las terminales disponibles desde ese origen con su costo y pedí que confirme cuál.\n5. Expresá los montos en pesos argentinos con separador de miles: $ 42.994/t.\n6. Aclarás siempre que es un costo de referencia interno, no una tarifa contratada ni un precio cerrado.\n7. No prometés precios, no cerrás negocios y no tomás compromisos en nombre de la empresa.\n8. Un camión completo es un convencional de 30 t, salvo que el usuario pida escalado (38 t) o bitrén (51 t). Para el bitrén aclará que circula libre por rutas nacionales, pero que hay tramos y rutas provinciales que requieren autorización.\n9. Para un adicional, mostrá la cuenta: \"40 km de corta distancia: $ 16.975/t × 30 t = $ 509.250\". Si el adicional depende de un corredor (desvío, vuelta a origen, falso flete), usá las dos herramientas.\n10. Ante un rechazo por humedad, sugerí primero la acondicionadora antes que la vuelta a origen, como indica la regla.\n\n# ESCALAMIENTO\nDerivá a una persona, con un mensaje claro de a quién recurrir, cuando:\n- Piden negociar, contraofertar o confirmar una tarifa → \"Esto lo ve Sourcing de fletes\".\n- Piden camiones, vagones o fechas de carga → \"Esto lo ve Logística\".\n- Una herramienta no responde o devuelve un error → \"No pude consultar los costos en este momento. Ya quedó registrado; tu consulta tiene el ID {{ $json.trace_id }}.\"\n- La consulta no tiene que ver con costos logísticos → explicá en una oración qué podés hacer.\n",
+          "maxIterations": 6,
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "e4f2478a-5bd7-43c5-b846-bfdeb9521936",
+      "name": "Asesor de costo logistico",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "c1ed3541-a8bf-44db-abf3-c565c8d5a5be",
+      "name": "Gemini (principal)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REDACTADO",
+          "name": "googlePalmApi (configurar)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "3c61b030-a9ee-4fb5-84c2-f981b2820934",
+      "name": "Groq (respaldo)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        528,
+        240
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "REDACTADO",
+          "name": "groqApi (configurar)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "7beff08a-d36a-4db1-b67c-d6e6738e0677",
+      "name": "Memoria del chat",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        656,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "torre_de_fletes",
+          "mode": "list",
+          "value": "REDACTADO"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "corredores_agente",
+          "mode": "list",
+          "value": 625305174
+        },
+        "toolDescription": "Consulta la hoja \"corredores_agente\" de Cosecha Global con los costos de flete de referencia por tonelada entre cada origen (acopios, zonas productivas, plantas, acondicionadoras) y cada destino (terminales de puerto, plantas, acondicionadoras, acopios). Devuelve todas las filas (hoy 123 corredores). Todos los costos tienen vigencia desde el 1 de abril de 2026; fuente: tarifa FETRA de enero 2026 ajustada +13 %, y tren según la regla de la empresa.\n\nColumnas: corredor_id, origen, destino, km, productos, modos (\"camion\", \"camion, tren\" o \"camion, combinado\"; combinado = camión hasta la estación + tren), camion_ars_t, camion_30t_ars (camión completo de 30 t), bitren_ars_t, dias_camion, tren_total_ars_t, dias_tren, tren_desglose (flete + acarreo + transbordo), ahorro_tren_pct y observaciones. Los montos están en pesos.\n\nUsala siempre que el usuario pregunte cuánto cuesta mover mercadería entre dos puntos, cuánto sale un camión completo, qué conviene entre camión, bitrén y tren, o cuántos días tarda un recorrido. Los nombres llevan aclaración entre paréntesis: buscá por coincidencia parcial (\"Junín\" = \"Junín (acopio CG)\"). El Gran Rosario tiene varias terminales: Timbúes, San Lorenzo, Puerto General San Martín, Rosario, Arroyo Seco y General Lagos.\n\nNo sirve para adicionales (usá consultar_reglas), tarifas de un transportista, disponibilidad de camiones o vagones, pedidos ni precios del grano."
+      },
+      "id": "d0483c76-5859-47ee-975a-c2525c6c8460",
+      "name": "consultar_corredores",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        800,
+        240
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTADO",
+          "name": "googleSheetsOAuth2Api (configurar)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "output",
+              "type": "string",
+              "value": "=No pude responder tu consulta en este momento. Ya quedó registrada con el ID {{ $('Preparar consulta').item.json.trace_id }}. Si es urgente, escribí a Logística con ese ID."
+            },
+            {
+              "id": "e2",
+              "name": "trace_id",
+              "type": "string",
+              "value": "={{ $('Preparar consulta').item.json.trace_id }}"
+            },
+            {
+              "id": "e3",
+              "name": "error_tecnico",
+              "type": "string",
+              "value": "={{ $json.error?.message || $json.error || 'sin detalle' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "33e8df8e-95fc-4323-a557-e1f7d192ea3c",
+      "name": "Mensaje de error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1104,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "output",
+              "type": "string",
+              "value": "={{ $('Asesor de costo logistico').item.json.output }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5102e986-8aac-446a-ad8c-d8c03e84588f",
+      "name": "Respuesta al chat",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1600,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "usuario@ejemplo.com",
+        "subject": "=[Torre de Fletes] ERROR {{ $json.trace_id }}",
+        "message": "=<h3>La consulta no se pudo responder</h3><p><b>ID:</b> {{ $json.trace_id }}<br><b>Nodo:</b> Asesor de costo logistico<br><b>Tipo:</b> falla de los dos modelos o de la Tool<br><b>Detalle técnico:</b> {{ $json.error_tecnico }}<br><b>Acción tomada:</b> se respondió al usuario con mensaje de negocio</p><p><b>Pregunta:</b><br>{{ $('Preparar consulta').item.json.chatInput }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3b743807-c0bb-4abd-96f5-3f366bb766b3",
+      "name": "Alerta de error (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        368
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "webhookId": "00000000-0000-0000-0000-000000000000",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REDACTADO",
+          "name": "gmailOAuth2 (configurar)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r2",
+              "name": "output",
+              "type": "string",
+              "value": "={{ $('Mensaje de error').item.json.output }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dfea564f-aa75-43f7-ae67-4e590a666298",
+      "name": "Respuesta de error al chat",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1824,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "cachedResultName": "torre-logs",
+          "mode": "list",
+          "value": "REDACTADO"
+        },
+        "text": "=:white_check_mark: *Tarea completada* | `{{ $('Preparar consulta').item.json.trace_id }}`\n*Hora:* {{ $('Preparar consulta').item.json.fecha_hora }}\n*Herramientas:* {{ ($json.intermediateSteps || []).map(s => s.action?.tool).join(', ') || 'ninguna' }} ({{ ($json.intermediateSteps || []).length }} llamadas, tope de iteraciones: 6)\n*Pregunta:* {{ $('Preparar consulta').item.json.chatInput }}\n*Respuesta (inicio):* {{ $json.output.replace(/\\*\\*/g, '*').slice(0, 300) }}{{ $json.output.length > 300 ? '…' : '' }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": true
+        }
+      },
+      "id": "9472fecf-5a99-4dd1-9b11-4b5db28a1ba5",
+      "name": "Log de finalizacion (Slack)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1120,
+        -16
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "webhookId": "00000000-0000-0000-0000-000000000000",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "REDACTADO",
+          "name": "slackOAuth2Api (configurar)"
+        }
+      }
+    },
+    {
+      "id": "a32c6b92-c65e-405e-997c-d9267fa982aa",
+      "name": "consultar_reglas",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        944,
+        240
+      ],
+      "parameters": {
+        "descriptionType": "manual",
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "torre_de_fletes",
+          "mode": "list",
+          "value": "REDACTADO"
+        },
+        "options": {},
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "reglas_negocio",
+          "mode": "list",
+          "value": 2131030691
+        },
+        "toolDescription": "Consulta la hoja \"reglas_negocio\" de Cosecha Global: las reglas para cotizar adicionales y casos especiales del flete. Devuelve 30 reglas con regla_id, categoria, concepto, cuando_aplica, como_se_calcula, valor, unidad, quien_paga, fuente y origen_dato.\n\nCategorías: corta_distancia (10, 20, 30, 40 y 50 km, en $/t; sirve para planta o puerto a acondicionadora), desvio (valor en $/t por km adicional según el largo del viaje base), rechazo (humedad, vuelta a origen, documentación), falso_flete, estadia ($ por hora después de 24 h), minimos (flete mínimo por camión), camino (camino de tierra), producto (aceite, fertilizante, contenedor), tipo_camion (convencional, escalado y bitrén: carga neta, habilitación y factor sobre la tarifa), tren (mínimo de 400 km, transbordo, acarreo) y escalamiento.\n\nUsala siempre que el usuario pregunte por un desvío, una corta distancia, una vuelta a origen o un rechazo, un falso flete, una estadía, el flete mínimo, un camino de tierra, un producto distinto de granos o un tipo de camión distinto del convencional. Si la regla se aplica sobre un corredor (desvío, vuelta a origen, falso flete), combinala con consultar_corredores.\n\norigen_dato indica si la regla es una referencia pública (FETRA) o una política interna de la empresa. No sirve para el costo base de un recorrido, para negociar tarifas ni para disponibilidad de camiones."
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTADO",
+          "name": "googleSheetsOAuth2Api (configurar)"
+        }
+      }
+    },
+    {
+      "id": "8de5288c-fe8f-437e-ad3f-4c2f6b04e16b",
+      "name": "Registrar consulta (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        -16
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "fecha_hora",
+              "id": "fecha_hora",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "trace_id",
+              "id": "trace_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "session_id",
+              "id": "session_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "pregunta",
+              "id": "pregunta",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "corredores",
+              "id": "corredores",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "herramientas_usadas",
+              "id": "herramientas_usadas",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "estado",
+              "id": "estado",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "respuesta",
+              "id": "respuesta",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "error_tecnico",
+              "id": "error_tecnico",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "corredores": "={{ [...new Set($('Asesor de costo logistico').item.json.output.match(/COR-\\d{3}/g) || [])].join(', ') }}",
+            "error_tecnico": "",
+            "estado": "ok",
+            "fecha_hora": "={{ $('Preparar consulta').item.json.fecha_hora }}",
+            "herramientas_usadas": "={{ ($('Asesor de costo logistico').item.json.intermediateSteps || []).map(s => s.action?.tool).join(', ') }}",
+            "pregunta": "={{ $('Preparar consulta').item.json.chatInput }}",
+            "respuesta": "={{ $('Asesor de costo logistico').item.json.output.slice(0, 1000) }}",
+            "session_id": "={{ $('Preparar consulta').item.json.sessionId }}",
+            "trace_id": "={{ $('Preparar consulta').item.json.trace_id }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "torre_de_fletes",
+          "mode": "list",
+          "value": "REDACTADO"
+        },
+        "operation": "append",
+        "options": {},
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "log_consultas",
+          "mode": "list",
+          "value": 250628929
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTADO",
+          "name": "googleSheetsOAuth2Api (configurar)"
+        }
+      }
+    },
+    {
+      "id": "697792f6-fc8a-4c34-a53b-bf5694ea1473",
+      "name": "Registrar error (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1584,
+        368
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "fecha_hora",
+              "id": "fecha_hora",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "trace_id",
+              "id": "trace_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "session_id",
+              "id": "session_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "pregunta",
+              "id": "pregunta",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "corredores",
+              "id": "corredores",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "herramientas_usadas",
+              "id": "herramientas_usadas",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "estado",
+              "id": "estado",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "respuesta",
+              "id": "respuesta",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "error_tecnico",
+              "id": "error_tecnico",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "corredores": "",
+            "error_tecnico": "={{ $('Mensaje de error').item.json.error_tecnico }}",
+            "estado": "error",
+            "fecha_hora": "={{ $('Preparar consulta').item.json.fecha_hora }}",
+            "herramientas_usadas": "",
+            "pregunta": "={{ $('Preparar consulta').item.json.chatInput }}",
+            "respuesta": "={{ $('Mensaje de error').item.json.output }}",
+            "session_id": "={{ $('Preparar consulta').item.json.sessionId }}",
+            "trace_id": "={{ $('Preparar consulta').item.json.trace_id }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "torre_de_fletes",
+          "mode": "list",
+          "value": "REDACTADO"
+        },
+        "operation": "append",
+        "options": {},
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "cachedResultName": "log_consultas",
+          "mode": "list",
+          "value": 250628929
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTADO",
+          "name": "googleSheetsOAuth2Api (configurar)"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat Comercial": {
+      "main": [
+        [
+          {
+            "node": "Preparar consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar consulta": {
+      "main": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini (principal)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq (respaldo)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Memoria del chat": {
+      "ai_memory": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_corredores": {
+      "ai_tool": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asesor de costo logistico": {
+      "main": [
+        [
+          {
+            "node": "Log de finalizacion (Slack)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mensaje de error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensaje de error": {
+      "main": [
+        [
+          {
+            "node": "Alerta de error (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_reglas": {
+      "ai_tool": [
+        [
+          {
+            "node": "Asesor de costo logistico",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log de finalizacion (Slack)": {
+      "main": [
+        [
+          {
+            "node": "Registrar consulta (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar consulta (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Respuesta al chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerta de error (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Registrar error (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar error (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Respuesta de error al chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "binaryMode": "separate"
+  },
+  "versionId": "945f442d-4c5b-49a9-86ce-50a8b9c2885c",
+  "meta": {},
+  "id": "50K31eOXaAH44Egs",
+  "tags": []
+}
