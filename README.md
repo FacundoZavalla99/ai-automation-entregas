@@ -4,7 +4,7 @@ Facundo Zavalla
 
 En este repo subo los workflows de n8n que el curso pide entregar por GitHub. Todos son parte del mismo proyecto, la **Torre de Fletes**: un sistema de agentes para la logística de granos de *Cosecha Global S.A.*, una empresa ficticia que mueve camiones y tren hacia los puertos del Gran Rosario, Bahía Blanca y Buenos Aires.
 
-La empresa no existe y todos los datos son sintéticos. Las tarifas de referencia parten de la tabla pública de FETRA (enero 2026) y se comparan con la de FADEEAC (octubre 2026).
+La empresa no existe y todos los datos son sintéticos. La base completa está en [`datos/`](datos/) para poder probar el flujo. Las tarifas de referencia parten de la tabla pública de FETRA (enero 2026) y se comparan con las de CATAC (abril 2026) y FADEEAC (octubre 2026).
 
 | Pre-entrega | Archivo | Qué hace |
 |---|---|---|
@@ -73,10 +73,14 @@ Chat Comercial ─► Preparar consulta ─► Asesor de costo logístico (AI Ag
    - Google Sheets OAuth2
    - Slack OAuth2
    - Gmail OAuth2
-3. Elegir la planilla en los cuatro nodos de Google Sheets. Tiene que tener las hojas `corredores_agente`, `reglas_negocio` y `log_consultas`.
+3. Subir [`datos/torre_de_fletes.xlsx`](datos/torre_de_fletes.xlsx) a Google Drive y abrirlo como Hoja de cálculo de Google (**Archivo → Guardar como Hojas de cálculo de Google**). Después elegir esa planilla en los cuatro nodos de Google Sheets. El agente lee `corredores_agente` y `reglas_negocio`, y el flujo escribe en `log_consultas`.
 4. Elegir el canal de Slack en `Log de finalización (Slack)` y el destinatario en `Alerta de error (Gmail)`.
 5. Abrir el chat del workflow y probar con alguna de las preguntas de arriba.
 
 ### Seguridad
 
 El archivo no tiene credenciales, IDs de planillas, canales ni mails reales: todos esos valores aparecen como `REDACTADO` o con un mail de ejemplo. Tampoco tiene datos de prueba guardados (`pinData` vacío).
+
+### Datos de prueba
+
+`datos/torre_de_fletes.xlsx` tiene 16 hojas inventadas: 123 corredores, 30 reglas de adicionales, 40 transportistas, pedidos y viajes de marzo a julio de 2026, y la comparación de tablas de tarifa. Para la PE1 alcanzan las tres hojas que nombra el paso 3; el resto se usa en las próximas pre-entregas.
