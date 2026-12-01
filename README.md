@@ -45,7 +45,7 @@ Chat Comercial ─► Preparar consulta ─► Asesor de costo logístico (AI Ag
 | Gemini (principal) y Groq (respaldo) | Si el primer modelo falla, el agente sigue con el segundo sin que el usuario lo note. |
 | Memoria del chat | Recuerda la conversación para preguntas de seguimiento ("¿y en bitrén?"). |
 | consultar_corredores | Tool lateral de Google Sheets. Lee 123 corredores con costo por tonelada en camión, bitrén y tren. |
-| consultar_reglas | Tool lateral de Google Sheets. Lee 30 reglas de adicionales: corta distancia, desvíos, estadía, rechazos, falso flete, tipo de camión. |
+| consultar_reglas | Tool lateral de Google Sheets. Lee 31 reglas de adicionales: corta distancia, desvíos, estadía, rechazos, falso flete, tipo de camión. |
 | consultar_catac | Tool lateral de Google Sheets con filtro. El agente le pasa los km del corredor y la hoja devuelve una sola fila con la tarifa CATAC de abril 2026 para esa distancia. Así compara el costo interno con el mercado sin leer las 1.000 filas. |
 | Log de finalización (Slack) | Avisa "Tarea completada" en el canal de logs con el ID, las herramientas que usó el agente y el inicio de la respuesta. |
 | Registrar consulta (Sheets) | Deja cada consulta en la hoja `log_consultas` como registro de auditoría. |
@@ -103,4 +103,4 @@ El archivo no tiene credenciales, IDs de planillas, canales ni mails reales: tod
 
 ### Datos de prueba
 
-`datos/torre_de_fletes.xlsx` tiene 17 hojas: 123 corredores, 30 reglas de adicionales, 40 transportistas, pedidos y viajes de marzo a julio de 2026, la comparación de tablas de tarifa y la tabla CATAC por km. Todo es inventado salvo las tablas públicas de referencia (FETRA, CATAC y FADEEAC). Para la PE1 alcanzan las cuatro hojas que nombra el paso 3; el resto se usa en las próximas pre-entregas.
+`datos/torre_de_fletes.xlsx` tiene 17 hojas: 123 corredores, 31 reglas de adicionales, 40 transportistas, pedidos y viajes de marzo a julio de 2026, la comparación de tablas de tarifa y la tabla CATAC por km. Todo es inventado salvo las tablas públicas de referencia (FETRA, CATAC y FADEEAC). Para la PE1 alcanzan las cuatro hojas que nombra el paso 3; el resto se usa en las próximas pre-entregas.
